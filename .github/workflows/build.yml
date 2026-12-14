@@ -1,38 +1,34 @@
-name: build nadir
+name: Build Nexus 3
 on:
   workflow_dispatch:
   push:
     branches: [main]
-permissions:
-  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: فك الحزمة
-        run: |
-          unzip -q nadir-arsenal.zip
-          ls -d nadir-*/
+      - run: unzip -q nexus3-source.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: بناء APK بدون Gradle
+      - name: NDK
         run: |
-          set -e
-          PROJ=$(ls -d nadir-*/ | head -1)
-          cd "$PROJ"
-          for c in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" /usr/local/lib/android/sdk "$HOME/Android/Sdk"; do
-            [ -n "$c" ] && [ -d "$c" ] && SDK="$c" && break
-          done
-          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
-          PL=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
-          chmod +x build.sh
-          ANDROID_HOME="$SDK" BUILD_TOOLS="$BT" PLATFORM="$PL/android.jar" bash build.sh
-          ls -lh build/*.apk
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SM=$(find "$SDK" -name sdkmanager -type f | head -1)
+          yes | "$SM" --licenses >/dev/null 2>&1 || true
+          "$SM" "ndk;27.0.12077973" >/dev/null
+          echo "ANDROID_NDK_HOME=$SDK/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - name: Native libs
+        working-directory: buddy
+        run: bash native/build.sh
+      - name: APK
+        working-directory: buddy
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleFdroidDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: nadir-apk
-          path: nadir-*/build/*.apk
+          name: nexus3-apk
+          path: buddy/app/build/outputs/apk/fdroid/debug/*.apk
